@@ -5,12 +5,35 @@ const assert = require("node:assert/strict");
 
 const url = process.env.FLEEMAN_TEST_URL || "http://127.0.0.1:8803/";
 const mobileWidths = [320, 360, 375, 390, 430];
+const tabletWidths = [768];
 const desktopWidths = [1024, 1280, 1440];
+
+async function assertReviewScheduleLayout(page, width, expectedColumns) {
+  const layout = await page.locator("#hybridProgramDialog").evaluate(dialog => {
+    const grid = dialog.querySelector(".hybrid-week-grid");
+    const days = [...grid.querySelectorAll(".hybrid-day-card")];
+    const firstRowY = days[0].getBoundingClientRect().top;
+    const checked = [dialog, dialog.querySelector(".dialog-card"), grid, ...grid.querySelectorAll(
+      ".hybrid-day-card, .hybrid-session, .hybrid-session > div, .hybrid-session strong, .hybrid-session small, .hybrid-session button, .move-session-label, .move-session-label select"
+    )];
+    return {
+      columns: days.filter(day => Math.abs(day.getBoundingClientRect().top - firstRowY) < 1).length,
+      narrowestCard: Math.min(...days.map(day => day.getBoundingClientRect().width)),
+      overflow: checked.filter(node => node.scrollWidth > node.clientWidth + 1).map(node => ({
+        element: node.className || node.tagName, client: node.clientWidth, scroll: node.scrollWidth
+      }))
+    };
+  });
+  assert.equal(layout.columns, expectedColumns, `schedule wraps to ${expectedColumns} column(s) at ${width}px`);
+  assert.ok(layout.narrowestCard >= 230, `day cards have room for titles and controls at ${width}px (${layout.narrowestCard}px)`);
+  assert.deepEqual(layout.overflow, [], `schedule, card contents, and dialog fit without sideways scrolling at ${width}px`);
+}
 
 (async () => {
   const browser = await chromium.launch({ headless: true, executablePath: process.env.PLAYWRIGHT_BROWSER_PATH || undefined });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: "block" });
   const page = await context.newPage();
+  page.setDefaultTimeout(10000);
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   page.on("console", message => { if (message.type() === "error") pageErrors.push(message.text()); });
@@ -32,55 +55,32 @@ const desktopWidths = [1024, 1280, 1440];
   await page.locator('[data-build-mode="hybrid"]').click();
   assert.equal(await page.locator("#hybridProgramCards .program-mode-card").count(), 4, "all four Hybrid priorities render");
   await page.locator('[data-profile-id="balanced-hybrid"]').click();
-  assert.equal(await page.locator("#hybridBuilderProgress span").count(), 9, "nine-step progress renders");
-  assert.ok(await page.locator("#hybridBuilderBody >> text=STEP 1 OF 9").count(), "step 1 rendered");
-  await page.locator("#hybridBuilderNext").click();
-  assert.ok(await page.locator("#hybridBuilderBody >> text=STEP 2 OF 9").count(), "step 2 rendered before draft close");
-  await page.locator("#closeHybridBuilderButton").click();
-  await page.reload({ waitUntil: "domcontentloaded", timeout: 15000 });
-  await page.locator("#dismissOnboardingButton").click().catch(() => {});
-  await page.locator('[data-dock-view="programsView"]').click();
-  await page.locator('[data-build-mode="hybrid"]').click();
-  await page.locator('[data-profile-id="balanced-hybrid"]').click();
-  assert.ok(await page.locator("#hybridBuilderBody >> text=STEP 2 OF 9").count(), "builder draft restores at the saved step after reload");
-  await page.locator('input[name="strengthSourceMode"][value="mine"]').check();
-  await page.locator("#hybridBuilderNext").click();
-  assert.ok(await page.locator("#hybridBuilderBody >> text=STEP 3 OF 9").count(), "custom Strength selection step rendered");
-  for (const workoutId of ["push-a", "pull-a", "legs-a"]) {
-    await page.locator('[data-strength-picker="saved"]').click();
-    await page.locator(`[data-add-saved-workout="${workoutId}"]`).click();
+  assert.equal(await page.locator(".hybrid-calendar-setup").count(), 1, "calendar setup replaces the wizard");
+  await page.locator('[data-setting="runningSessionsTarget"]').selectOption("3");
+  for (const index of [0,1,2,3,4,5,6]) {
+    await page.locator(`[data-calendar-available][value="${index}"]`).evaluate((input, on) => {
+      input.checked = on; input.dispatchEvent(new Event("change", { bubbles: true }));
+    }, index !== 3);
   }
-  assert.equal(await page.locator(".hybrid-strength-workout-card").count(), 3, "three saved Strength workouts can be selected without recreation");
-  const originalWorkoutNames = await page.evaluate(() => data.workouts.map(workout => workout.name));
-  await page.locator("[data-build-custom-strength]").click();
-  await page.locator("#workoutNameInput").fill("Hybrid Custom Test");
-  await page.locator(".exercise-name").fill("Goblet Squat");
-  await page.locator("#workoutForm button[type='submit']").click();
-  await page.locator("#hybridBuilderDialog").waitFor({ state: "visible" });
-  assert.equal(await page.locator(".hybrid-strength-workout-card").count(), 4, "custom workout uses the shared Strength editor and returns to Hybrid");
-  await page.locator('.hybrid-strength-workout-card').last().locator('[data-strength-action="remove"]').click();
-  assert.deepEqual(await page.evaluate(() => data.workouts.map(workout => workout.name)), originalWorkoutNames, "Hybrid custom editing does not mutate the Strength Library");
-  await page.locator("#hybridBuilderNext").click();
-  for (let step = 4; step < 9; step++) {
-    assert.ok(await page.locator(`#hybridBuilderBody >> text=STEP ${step} OF 9`).count(), `step ${step} rendered`);
-    if (step === 8) {
-      assert.equal(await page.locator('input[name="startTiming"]').count(), 2, "Hybrid scheduling offers Start Today and Start Next Monday");
-      await page.locator('input[name="startTiming"][value="today"]').check();
-      await page.locator('input[name="trainingDays"]').fill("6");
-      await page.locator('input[name="availableDays"][value="5"]').evaluate(input => { input.checked = true; input.dispatchEvent(new Event("change", { bubbles: true })); });
-      await page.locator('input[name="availableDays"][value="6"]').evaluate(input => { input.checked = true; input.dispatchEvent(new Event("change", { bubbles: true })); });
-      await page.locator('input[name="availableDays"][value="3"]').evaluate(input => { input.checked = false; input.dispatchEvent(new Event("change", { bubbles: true })); });
-      await page.locator('select[name="longRunDay"]').selectOption("sunday");
-      assert.equal(await page.locator('select[name="longRunDay"]').inputValue(), "sunday", "UI stores Sunday as a semantic weekday ID");
-    }
-    await page.locator("#hybridBuilderNext").click();
-  }
+  await page.locator('.hybrid-calendar-controls [data-calendar-panel="schedule"]').click();
+  await page.locator('[data-setting="startTiming"]').selectOption("today");
+  await page.locator('[data-setting="twoADayPreference"]').selectOption("no");
+  await page.locator('[data-setting="advanced.maxConsecutiveDays"]').evaluate(input => {
+    input.value = 7; input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.locator('[data-setting="schedulingPreferences.longRunDay"]').selectOption("sunday");
   const storedPreferredDay = await page.evaluate(() => ({ draft: data.hybridBuilderDraft.schedulingPreferences.longRunDay, persisted: JSON.parse(localStorage.getItem(STORAGE_KEY)).hybridBuilderDraft.schedulingPreferences.longRunDay, startTiming: data.hybridBuilderDraft.startTiming }));
   assert.deepEqual(storedPreferredDay, { draft: "sunday", persisted: "sunday", startTiming: "today" }, "Sunday and Start Today survive builder state and autosave unchanged");
   assert.ok(await page.locator("#hybridBuilderBody details.advanced-options:not([open])").count(), "advanced options start collapsed");
+  await page.locator("#suggestHybridCalendar").click();
+  assert.equal(await page.locator(".hybrid-calendar-day").count(), 7, await page.locator("#hybridCalendarError").textContent());
   await page.locator("#hybridBuilderNext").click();
   await page.locator("#hybridProgramDialog").waitFor({ state: "visible" });
   assert.equal(await page.locator("#hybridProgramBody .hybrid-day-card").count(), 7, "generated plan contains seven calendar days");
+  await assertReviewScheduleLayout(page, 390, 1);
+  await page.setViewportSize({ width: 1295, height: 901 });
+  await assertReviewScheduleLayout(page, 1295, 3);
+  await page.setViewportSize({ width: 390, height: 844 });
   assert.match(await page.locator("#hybridProgramBody").innerText(), /Why this schedule/i);
   assert.match(await page.locator("#hybridProgramBody").innerText(), /candidate schedules were scored/i);
   assert.match(await page.locator("#hybridProgramBody").innerText(), /TRAINING DAYS USED\s+6 of 6/i, "program review shows intended day use");
@@ -201,7 +201,7 @@ const desktopWidths = [1024, 1280, 1440];
   assert.doesNotMatch(await page.locator("#todaySessionBadge").innerText(), /MISSED/, "midweek activation does not make earlier days missed");
 
   await page.reload({ waitUntil: "domcontentloaded", timeout: 15000 });
-  await page.locator("#dismissOnboardingButton").click().catch(() => {});
+  if (await page.locator("#dismissOnboardingButton").isVisible()) await page.locator("#dismissOnboardingButton").click();
   const reloadedActivation = await page.evaluate(programId => ({ activeId: data.hybridPrograms.active?.id, status: data.hybridPrograms.active?.status, activeView: data.ui.activeView, duplicateDrafts: data.hybridPrograms.drafts.filter(item => item.id === programId).length }), activationIdentity.programId);
   assert.deepEqual(reloadedActivation, { activeId: activationIdentity.programId, status: "active", activeView: "homeView", duplicateDrafts: 0 }, "active program and Home state survive reload without recreating the draft");
 
@@ -239,7 +239,7 @@ const desktopWidths = [1024, 1280, 1440];
   assert.ok(storedWhy.progressedRun.progressionDecision.reason.code, "the changed upcoming Run stores its reason instead of regenerating UI text");
   await page.locator("#closeHybridProgramButton").click();
   await page.reload({ waitUntil: "domcontentloaded", timeout: 15000 });
-  await page.locator("#dismissOnboardingButton").click().catch(() => {});
+  if (await page.locator("#dismissOnboardingButton").isVisible()) await page.locator("#dismissOnboardingButton").click();
   const persistedWhy = await page.evaluate(() => {
     const program = data.hybridPrograms.active;
     const memory = program.progressionDecisions.find(item => item.week === 1)?.explanation;
@@ -290,7 +290,7 @@ const desktopWidths = [1024, 1280, 1440];
   assert.equal(await page.locator("#todayWorkoutName").innerText(), homeFixtures.runTitle.toUpperCase(), "Home displays the first actionable Run session");
   assert.match(await page.locator("#todayWorkoutSummary").innerText(), new RegExp(`${homeFixtures.runDistance} mi.*(estimated|~).*RPE`, "i"), "Run Home card retains distance, estimated time, and RPE");
   assert.match(await page.locator("#todayProgressionWhy").innerText(), /PROGRESS[\s\S]*WHY\?/i, "Home shows WHY only for the changed upcoming prescription");
-  for (const width of [...mobileWidths, ...desktopWidths]) {
+  for (const width of [...mobileWidths, ...tabletWidths, ...desktopWidths]) {
     await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
     const reasonOverflow = await page.locator("#todayProgressionWhy").evaluate(node => ({ client: node.clientWidth, scroll: node.scrollWidth }));
     assert.ok(reasonOverflow.scroll <= reasonOverflow.client + 1, `WHY text wraps without horizontal overflow at ${width}px: ${JSON.stringify(reasonOverflow)}`);
@@ -336,7 +336,7 @@ const desktopWidths = [1024, 1280, 1440];
   assert.match(await page.locator("#historyList").innerText(), /12:00\/mi/, "run history preserves a calculated average pace");
 
   await page.reload({ waitUntil: "domcontentloaded", timeout: 15000 });
-  await page.locator("#dismissOnboardingButton").click().catch(() => {});
+  if (await page.locator("#dismissOnboardingButton").isVisible()) await page.locator("#dismissOnboardingButton").click();
   await page.locator('[data-dock-view="programsView"]').click();
   await page.locator('[data-build-mode="hybrid"]').click();
   assert.match(await page.locator("#activeHybridProgram").innerText(), /ACTIVE HYBRID PROGRAM/);
@@ -354,20 +354,13 @@ const desktopWidths = [1024, 1280, 1440];
   assert.ok(Array.isArray(migration.hybridPrograms.drafts) && Array.isArray(migration.runHistory), "older backups receive safe Hybrid defaults");
 
   await page.locator('[data-profile-id="running-priority"]').click();
-  await page.locator("#hybridBuilderNext").click();
-  await page.locator('input[name="strengthSourceMode"][value="generated"]').check();
-  await page.locator("#hybridBuilderNext").click();
-  assert.ok(await page.locator(".hybrid-strength-workout-card").count() >= 2, "Build Strength For Me creates complete workouts");
-  await page.locator("#hybridBuilderNext").click();
-  for (let step = 4; step < 8; step++) {
-    assert.ok(await page.locator(`#hybridBuilderBody >> text=STEP ${step} OF 9`).count(), `rolling builder step ${step} rendered`);
-    await page.locator("#hybridBuilderNext").click();
-  }
-  await page.locator('input[name="scheduleType"][value="rolling"]').check();
-  await page.locator('input[name="rollingCycleLength"]').fill("8");
-  await page.locator('input[name="rollingNormalCycles"]').fill("2");
-  await page.locator("#hybridBuilderNext").click();
-  assert.match(await page.locator("#hybridBuilderBody .builder-review-card").innerText(), /8 rolling days × 2 cycles/i);
+  await page.locator('[data-setting="scheduleType"]').selectOption("rolling");
+  await page.locator('[data-setting="rollingCycleLength"]').fill("8");
+  await page.locator('[data-setting="rollingNormalCycles"]').fill("2");
+  await page.locator('.hybrid-calendar-controls [data-calendar-panel="schedule"]').click();
+  await page.locator('[data-setting="twoADayPreference"]').selectOption("no");
+  await page.locator("#suggestHybridCalendar").click();
+  assert.equal(await page.locator(".hybrid-calendar-day").count(), 8, await page.locator("#hybridCalendarError").textContent());
   await page.locator("#hybridBuilderNext").click();
   assert.match(await page.locator("#hybridProgramBody").innerText(), /ROLLING CYCLE/i);
   assert.equal(await page.locator("#hybridProgramBody .hybrid-day-card").count(), 8, "rolling review contains eight numbered cycle days");
@@ -392,7 +385,7 @@ const desktopWidths = [1024, 1280, 1440];
   const restAdvanced = await page.evaluate(({ programId, restDayIndex, restSessionId }) => data.hybridPrograms.active.id === programId && data.hybridPrograms.active.progress.completed.some(item => item.occurrenceId === `1:${restDayIndex}:${restSessionId}`), rollingRest);
   assert.equal(restAdvanced, true, "completing an explicit rest day advances rolling progress");
 
-  for (const width of [...mobileWidths, ...desktopWidths]) {
+  for (const width of [...mobileWidths, ...tabletWidths, ...desktopWidths]) {
     await page.setViewportSize({ width, height: width < 700 ? 844 : 900 });
     await page.locator('[data-dock-view="homeView"]').click();
     const overflow = await page.evaluate(() => ({ viewport: innerWidth, document: document.documentElement.scrollWidth, body: document.body.scrollWidth }));
@@ -403,20 +396,21 @@ const desktopWidths = [1024, 1280, 1440];
     assert.equal(cards, 4, `Hybrid priority cards stay available at ${width}px`);
     await page.evaluate(() => { data.hybridBuilderDraft = null; localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); });
     await page.locator('[data-profile-id="balanced-hybrid"]').click();
-    await page.locator("#hybridBuilderNext").click();
-    await page.locator('input[name="strengthSourceMode"][value="mine"]').check();
-    await page.locator("#hybridBuilderNext").click();
-    assert.equal(await page.locator(".hybrid-strength-source-actions").isVisible(), true, `Strength Setup controls remain visible at ${width}px`);
-    const builderOverflow = await page.locator("#hybridBuilderForm").evaluate(form => ({ client: form.clientWidth, scroll: form.scrollWidth }));
-    assert.ok(builderOverflow.scroll <= builderOverflow.client + 1, `Strength Setup has no horizontal overflow at ${width}px: ${JSON.stringify(builderOverflow)}`);
+    await page.locator("#suggestHybridCalendar").click();
+    assert.ok(await page.locator(".hybrid-calendar-day").count(), `Suggested calendar is visible at ${width}px`);
+    await page.locator('.hybrid-calendar-controls [data-calendar-panel="runs"]').click();
+    assert.equal(await page.locator("#hybridCalendarRunSettings").isVisible(), true, `Run Settings remain visible at ${width}px`);
+    const builderOverflow = await page.locator("#hybridBuilderDialog").evaluate(dialog =>
+      [dialog, dialog.querySelector("form"), dialog.querySelector(".hybrid-calendar-setup"), dialog.querySelector(".hybrid-calendar-days")].map(node => ({ client: node.clientWidth, scroll: node.scrollWidth }))
+    );
+    assert.ok(builderOverflow.every(({client, scroll}) => scroll <= client + 1), `Calendar and Run Settings fit at ${width}px: ${JSON.stringify(builderOverflow)}`);
     await page.locator("#closeHybridBuilderButton").click();
     await page.locator('[data-hybrid-action="review"]').click();
-    const reviewOverflow = await page.locator("#hybridProgramDialog .dialog-card").evaluate(card => ({ client: card.clientWidth, scroll: card.scrollWidth }));
-    assert.ok(reviewOverflow.scroll <= reviewOverflow.client + 1, `schedule review stays inside its dialog at ${width}px: ${JSON.stringify(reviewOverflow)}`);
+    await assertReviewScheduleLayout(page, width, width < 700 ? 1 : width < 1000 ? 2 : 3);
     await page.locator("#closeHybridProgramButton").click();
   }
 
   await browser.close();
   assert.deepEqual(pageErrors, [], `browser emitted errors: ${pageErrors.join(" | ")}`);
-  console.log(JSON.stringify({ status: "PASS", url, builderSteps: 9, priorities: 4, mobileWidths, desktopWidths, persistence: true, runHistory: true, pageErrors }, null, 2));
+  console.log(JSON.stringify({ status: "PASS", url, calendarBuilder: true, priorities: 4, mobileWidths, tabletWidths, desktopWidths, persistence: true, runHistory: true, pageErrors }, null, 2));
 })().catch(error => { console.error(error); process.exit(1); });

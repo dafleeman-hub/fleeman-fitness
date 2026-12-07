@@ -144,8 +144,6 @@
       panel.classList.toggle("active", active);
       panel.hidden = !active;
     });
-    const strengthAction = document.querySelector("#newMesocycleButton");
-    if (strengthAction) strengthAction.classList.toggle("hidden", selectedMode !== "strength");
     safeSessionSet(selectedMode);
     if (options.focus) document.querySelector(`[data-build-mode="${selectedMode}"]`)?.focus();
   }

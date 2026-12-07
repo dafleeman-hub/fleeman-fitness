@@ -148,6 +148,16 @@ assert.ok(scheduler.scoreHybridSchedule(spreadDays, { ...baseSetup, trainingDays
 const limitedTrainingDays = scheduler.generateHybridSchedule({ ...baseSetup, trainingDays: 3, availableDays: [0, 1, 2, 3, 4, 5, 6], twoADayPreference: "yes" }, [upper, lower, full]);
 assert.ok(limitedTrainingDays.schedule.filter(day => day.sessions.length).length <= 3, "availability does not create more training days than selected");
 const avoided = scheduler.chooseStrengthWorkouts([upper, lower, full], 2, "balanced", { advanced: { exercisesToAvoid: "Back Squat" } });
+const calendarExact = { ...baseSetup, calendarExactTargets: true, trainingDays: 3, availableDays: [0, 2, 4],
+  twoADayPreference: "yes", runningBaseline: { runsPerWeek: 0, weeklyMileage: 0, longestRun: 0, consistency: "not-running" } };
+for (const scheduleType of ["weekly", "rolling"]) {
+  const planned = scheduler.generateHybridSchedule({ ...calendarExact, scheduleType, rollingCycleLength: 5 }, [upper, lower, full]);
+  assert.equal(planned.loadSummary.strengthSessions, 3, scheduleType + " calendar honors the explicit strength count");
+  assert.equal(planned.loadSummary.runningSessions, 3, scheduleType + " calendar honors the explicit run count");
+  for (const day of planned.schedule) {
+    assert.equal(new Set(day.sessions.map(session => session.type)).size, day.sessions.length, "a combined calendar day has one session of each type");
+  }
+}
 assert.ok(avoided.every(item => item.workoutId !== "lower" && item.workoutId !== "full"), "avoided exercises are excluded from selected workouts");
 const nearRaceDate = new Date(); nearRaceDate.setDate(nearRaceDate.getDate() + 7);
 assert.equal(scheduler.racePhase({ raceGoal: { enabled: true, date: nearRaceDate.toISOString().slice(0, 10) } }).name, "taper");

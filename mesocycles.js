@@ -513,7 +513,6 @@ function renderWeeklyMesocycleToday(){
 
 renderMesocycleToday=renderWeeklyMesocycleToday;
 
-document.querySelector("#newMesocycleButton").onclick=()=>{const choice=document.querySelector("#buildChoiceTitle");choice.tabIndex=-1;choice.scrollIntoView({behavior:"smooth",block:"center"});choice.focus({preventScroll:true});};
 document.querySelector("#closeMesocycleButton").onclick=()=>{if(confirm("Close the builder? Save as a draft first if you want to keep these changes."))document.querySelector("#mesocycleDialog").close();};
 ensureMesocycleData();
 renderAll();

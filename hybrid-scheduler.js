@@ -24,6 +24,7 @@
   }
 
   function sessionTargets(setup = {}) {
+    if (setup.calendarExactTargets) return { strength: Number(setup.strengthSessionsTarget), running: Number(setup.runningSessionsTarget) };
     const defaults = config.PRIORITIES[setup.hybridPriority] || config.PRIORITIES.balanced;
     const customStrengthCount = setup.strengthSourceMode === "mine" ? Number(setup.selectedStrengthWorkoutCount || 0) : 0;
     const selectedStrength = customStrengthCount || (setup.strengthSessionsTarget === "auto" || setup.strengthSessionsTarget == null ? defaults.strengthSessions : Number(setup.strengthSessionsTarget));
@@ -287,6 +288,7 @@
   }
 
   function trimForAvailability(strengthSessions, runSessions, setup) {
+    if (setup.calendarExactTargets) return [...strengthSessions, ...runSessions];
     const days = Math.min(setup.availableDays.length, Math.max(1, Number(setup.trainingDays) || setup.availableDays.length));
     const allowDoubles = setup.twoADayPreference !== "no";
     const capacity = allowDoubles ? days * 2 : days;
@@ -431,6 +433,7 @@
           const existing = candidate.slots[day];
           const maxPerDay = setup.twoADayPreference === "no" ? 1 : 2;
           if (existing.length >= maxPerDay) continue;
+          if (setup.calendarExactTargets && existing.some(item => item.type === session.type)) continue;
           if (existing.length && setup.twoADayPreference === "occasionally" && existing.some(item => item.priority === "A") && session.priority === "A") continue;
           if (existing.length && stress.calculateConflict(existing[0].stress, session.stress).rating === "red") continue;
           const slots = candidate.slots.map(list => [...list]);
@@ -514,6 +517,7 @@
           const existing = candidate.slots[slotIndex];
           const maxPerDay = setup.twoADayPreference === "no" ? 1 : 2;
           if (existing.length >= maxPerDay) continue;
+          if (setup.calendarExactTargets && existing.some(item => item.type === session.type)) continue;
           if (existing.length && setup.twoADayPreference === "occasionally" && existing.some(item => item.priority === "A") && session.priority === "A") continue;
           if (existing.length && stress.calculateConflict(existing[0].stress, session.stress).rating === "red") continue;
           const slots = candidate.slots.map(list => [...list]);

@@ -31,6 +31,17 @@ const url = process.env.FLEEMAN_TEST_URL || "http://127.0.0.1:8812/";
 
   await page.locator("#buildNewPlanFromHomeButton").click();
   assert.ok(await page.locator("#programsView").evaluate(element => element.classList.contains("active")), "Build button opens Build");
+  await page.locator('[data-build-mode="strength"]').click();
+  assert.equal(await page.getByRole("button", { name: "Create Strength Mesocycle", exact: true }).count(), 0, "no duplicate header action");
+  await page.locator("#buildCustomMesoButton").click();
+  assert.ok(await page.locator("#mesocycleDialog").isVisible(), "custom opens the Strength builder");
+  assert.equal(await page.locator('#mesocycleDialog [data-schedule-type]').count(), 2, "weekly and rolling schedule types are still offered");
+  await page.locator("#closeMesocycleButton").click();
+  await page.locator("#buildFromPremadeButton").click();
+  assert.ok(await page.locator('[data-library-panel="premade"]').isVisible(), "premade opens the Library's programs");
+  await page.locator("#libraryProgramList .build-program").first().click();
+  assert.ok(await page.locator("#mesocycleDialog").isVisible(), "a premade program opens the Strength builder");
+  await page.locator("#closeMesocycleButton").click();
   await page.locator('[data-dock-view="homeView"]').click();
   await page.locator("#oneTimeWorkoutFromHomeButton").click();
   assert.ok(await page.locator("#builderView").evaluate(element => element.classList.contains("active")), "one-time button opens Library");
