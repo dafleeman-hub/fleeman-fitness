@@ -1,6 +1,6 @@
 
 const STORAGE_KEY = "fleemanFitnessDataV1";
-const APP_VERSION = "1.10.2-prototype";
+const APP_VERSION = "1.11.1-prototype";
 let previewReturnFocus = null;
 let previewScrollPosition = 0;
 let workoutEditorContext = null;
@@ -1843,7 +1843,7 @@ if ("serviceWorker" in navigator) {
   });
   window.addEventListener("load", async () => {
     try {
-      const registration = await navigator.serviceWorker.register("service-worker.js?v=89");
+      const registration = await navigator.serviceWorker.register("service-worker.js?v=91");
       if (!registration) return;
       if (registration.waiting && navigator.serviceWorker.controller) {
         waitingServiceWorker = registration.waiting;

@@ -432,24 +432,8 @@ assignMesoValidationKeys = function (step) {
     document.querySelectorAll(".rolling-day-type").forEach((field, index) => FormValidation.setKey(field, `schedule.${index}.dayType`));
     return;
   }
-  if (step !== 4) return;
-  document.querySelectorAll("#mesoWorkoutDays .meso-workout-card").forEach((workoutCard, dayIndex) => {
-    const slot = mesoBuilder.schedule[dayIndex];
-    if (slot.dayType === "rest") return;
-    FormValidation.setKey(workoutCard.querySelector(".rolling-workout-name"), `schedule.${dayIndex}.workoutName`);
-    FormValidation.setKey(workoutCard.querySelector(".meso-exercises"), `schedule.${dayIndex}.exercises`);
-    workoutCard.querySelectorAll(".exercise-meso-card").forEach((exerciseCard, exerciseIndex) => {
-      const prefix = `schedule.${dayIndex}.exercises.${exerciseIndex}`;
-      FormValidation.setKey(exerciseCard.querySelector(".exercise-target-muscle"), `${prefix}.targetMuscle`);
-      FormValidation.setKey(exerciseCard.querySelector(".library-exercise-select"), `${prefix}.name`);
-      FormValidation.setKey(exerciseCard.querySelector('[data-field="sets"]'), `${prefix}.sets`);
-      FormValidation.setKey(exerciseCard.querySelector('[data-field="minReps"]'), `${prefix}.minReps`, [`${prefix}.maxReps`]);
-      FormValidation.setKey(exerciseCard.querySelector('[data-field="maxReps"]'), `${prefix}.maxReps`);
-      FormValidation.setKey(exerciseCard.querySelector('[data-field="startWeight"]'), `${prefix}.startWeight`);
-      FormValidation.setKey(exerciseCard.querySelector('[data-field="targetRir"]'), `${prefix}.targetRir`);
-      FormValidation.setKey(exerciseCard.querySelector('[data-field="rest"]'), `${prefix}.rest`);
-      FormValidation.setKey(exerciseCard.querySelector('[data-field="increment"]'), `${prefix}.increment`);
-    });
+  document.querySelectorAll("#mesoWorkoutDays .meso-workout-card").forEach((card, index) => {
+    if (mesoBuilder.schedule[index].dayType !== "rest") assignMesoWorkoutKeys(card, index, card.querySelector(".rolling-workout-name"));
   });
 };
 

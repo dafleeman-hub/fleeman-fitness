@@ -280,7 +280,7 @@ mesoExerciseEditor = function (exercise, slot, index) {
 
 function enhanceMesoCustomActions() {
   [...document.querySelectorAll("#mesoWorkoutDays .meso-workout-card")].forEach((card,index) => {
-    const slot = mesoBuilder?.schedule?.[index];
+    const slot = mesoBuilder?.schedule?.[Number(card.dataset.scheduleIndex ?? index)];
     const button = card.querySelector(".add-meso-exercise");
     if (!button || !slot || slot.dayType === "rest") return;
     button.textContent = "Create Custom Exercise";

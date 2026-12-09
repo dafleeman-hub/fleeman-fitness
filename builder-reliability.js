@@ -49,6 +49,7 @@ function mesoDraftFingerprint(mesocycle = mesoBuilder) {
 function isMeaningfulMesoDraft(mesocycle = mesoBuilder) {
   if (!mesocycle) return false;
   if (data.mesocycles?.drafts?.some(item => item.id === mesocycle.id)) return true;
+  if (globalThis.FleemanStrengthCalendar?.owns(mesocycle)) return FleemanStrengthCalendar.hasChanges();
   return Boolean(String(mesocycle.name || "").trim() || mesocycle.scheduleType || Number(mesoStep) > 1 || mesocycle.sourceTemplateId);
 }
 
@@ -139,10 +140,16 @@ openMesocycleBuilder = function (mesocycle = null) {
   window.clearTimeout(mesoAutosaveTimer);
   const activeId = data.mesocycles?.active?.id;
   const isActiveEdit = Boolean(mesocycle && activeId === mesocycle.id);
-  builderReliabilityLegacy.openMesocycleBuilder(mesocycle);
+  const calendar = globalThis.FleemanStrengthCalendar?.prepare(mesocycle);
+  if (!calendar) builderReliabilityLegacy.openMesocycleBuilder(mesocycle);
   mesoAutosaveEnabled = !isActiveEdit;
   mesoDraftWasStored = Boolean(mesocycle && data.mesocycles.drafts.some(item => item.id === mesocycle.id));
-  if (mesocycle && mesoDraftWasStored) {
+  if (calendar) {
+    mesoRestoreState = mesocycle?.calendarDraft ? structuredClone(mesocycle.uiRecoveryState || null) : null;
+    renderMesoBuilder();
+    if (!mesocycleDialog.open) mesocycleDialog.showModal();
+    if (!mesoRestoreState) mesoDialogCard().scrollTop = 0;
+  } else if (mesocycle && mesoDraftWasStored) {
     mesoStep = validBuilderStep(mesocycle);
     mesoRestoreState = structuredClone(mesocycle.uiRecoveryState || null);
     builderReliabilityLegacy.renderMesoBuilder();
@@ -154,7 +161,7 @@ openMesocycleBuilder = function (mesocycle = null) {
 };
 
 renderMesoBuilder = function () {
-  builderReliabilityLegacy.renderMesoBuilder();
+  if (!globalThis.FleemanStrengthCalendar?.render()) builderReliabilityLegacy.renderMesoBuilder();
   enhanceMesoBuilderSelectors();
 };
 
@@ -426,7 +433,7 @@ function closeSavedWorkoutPicker() {
 function enhanceMesoBuilderSelectors() {
   const cards = [...document.querySelectorAll("#mesoWorkoutDays .meso-workout-card")];
   cards.forEach((card, index) => {
-    const slot = mesoBuilder?.schedule?.[index];
+    const slot = mesoBuilder?.schedule?.[Number(card.dataset.scheduleIndex ?? index)];
     if (!slot || slot.dayType === "rest") return;
     const inline = card.querySelector(".rolling-saved-workout");
     inline?.closest("label")?.classList.add("hidden");

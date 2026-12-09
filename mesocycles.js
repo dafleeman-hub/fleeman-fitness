@@ -213,21 +213,20 @@ function assignMesoValidationKeys(step) {
     return;
   }
   if (step !== 3) return;
-  document.querySelectorAll("#mesoWorkoutDays .meso-workout-card").forEach((workoutCard, dayIndex) => {
-    const exercisesHolder = workoutCard.querySelector(".meso-exercises");
-    FormValidation.setKey(exercisesHolder, `schedule.${dayIndex}.exercises`);
-    workoutCard.querySelectorAll(".exercise-meso-card").forEach((exerciseCard, exerciseIndex) => {
-      const prefix = `schedule.${dayIndex}.exercises.${exerciseIndex}`;
-      FormValidation.setKey(exerciseCard.querySelector(".exercise-target-muscle"), `${prefix}.targetMuscle`);
-      FormValidation.setKey(exerciseCard.querySelector(".library-exercise-select"), `${prefix}.name`);
-      FormValidation.setKey(exerciseCard.querySelector('[data-field="sets"]'), `${prefix}.sets`);
-      FormValidation.setKey(exerciseCard.querySelector('[data-field="minReps"]'), `${prefix}.minReps`, [`${prefix}.maxReps`]);
-      FormValidation.setKey(exerciseCard.querySelector('[data-field="maxReps"]'), `${prefix}.maxReps`);
-      FormValidation.setKey(exerciseCard.querySelector('[data-field="startWeight"]'), `${prefix}.startWeight`);
-      FormValidation.setKey(exerciseCard.querySelector('[data-field="targetRir"]'), `${prefix}.targetRir`);
-      FormValidation.setKey(exerciseCard.querySelector('[data-field="rest"]'), `${prefix}.rest`);
-      FormValidation.setKey(exerciseCard.querySelector('[data-field="increment"]'), `${prefix}.increment`);
-    });
+  document.querySelectorAll("#mesoWorkoutDays .meso-workout-card").forEach((card, index) => assignMesoWorkoutKeys(card, index));
+}
+
+function assignMesoWorkoutKeys(card, dayIndex, nameField = null) {
+  const workoutKey = `schedule.${dayIndex}`;
+  FormValidation.setKey(nameField, `${workoutKey}.workoutName`);
+  FormValidation.setKey(card.querySelector(".meso-exercises"), `${workoutKey}.exercises`);
+  card.querySelectorAll(".exercise-meso-card").forEach((exerciseCard, index) => {
+    const prefix = `${workoutKey}.exercises.${index}`;
+    FormValidation.setKey(exerciseCard.querySelector(".exercise-target-muscle"), `${prefix}.targetMuscle`);
+    FormValidation.setKey(exerciseCard.querySelector(".library-exercise-select"), `${prefix}.name`);
+    for (const key of ["sets", "minReps", "maxReps", "startWeight", "targetRir", "rest", "increment"]) {
+      FormValidation.setKey(exerciseCard.querySelector(`[data-field="${key}"]`), `${prefix}.${key}`, key === "minReps" ? [`${prefix}.maxReps`] : []);
+    }
   });
 }
 
@@ -337,7 +336,7 @@ function activateMesocycle(meso) {
     return;
   }
   meso.status="active"; meso.activatedAt=new Date().toISOString(); meso.progress=meso.progress||{week:1,slot:0,completed:[],skipped:[],needsWeekReview:false};
-  meso.schedule.forEach(slot=>ensureWorkoutTemplate(slot.workout)); data.mesocycles.active=structuredClone(meso); data.mesocycles.drafts=data.mesocycles.drafts.filter(m=>m.id!==meso.id);
+  meso.schedule.filter(slot=>slot.dayType!=="rest").forEach(slot=>ensureWorkoutTemplate(slot.workout)); data.mesocycles.active=structuredClone(meso); data.mesocycles.drafts=data.mesocycles.drafts.filter(m=>m.id!==meso.id);
   document.querySelector("#mesocycleDialog").close(); saveData();
 }
 

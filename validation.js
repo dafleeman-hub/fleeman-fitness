@@ -151,6 +151,7 @@
       field.insertAdjacentElement("afterend", message);
     });
 
+    if (options.focus === false) return false;
     if (firstField) {
       if (!firstField.matches("input, select, textarea, button, [tabindex]")) firstField.tabIndex = -1;
       firstField.scrollIntoView({ behavior: options.scrollBehavior || "smooth", block: "center", inline: "nearest" });
